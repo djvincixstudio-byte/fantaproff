@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fantaproff - Admin & Leghe</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#0e1116;color:#e7efff;margin:0}
+header{background:#151a21;padding:14px;text-align:center;font-weight:700}
+.topinfo{padding:10px;text-align:center;background:#0f1621;border-bottom:1px solid #1f2a33}
+nav{display:flex;gap:6px;justify-content:center;padding:12px;background:#111823}
+nav button{background:#1d2633;border:0;color:#e7efff;padding:8px 12px;border-radius:8px;cursor:pointer}
+main{padding:18px}
+.card{background:#151a21;padding:14px;border-radius:10px;margin-bottom:12px}
+input,select{width:100%;padding:8px;border-radius:6px;border:1px solid #263547;background:#0e1116;color:#e7efff;margin-top:8px}
+.btn{background:#34d56e;color:#07100b;padding:10px;border-radius:8px;border:0;cursor:pointer;margin-top:10px}
+.btn.secondary{background:#4aa3ff;color:#fff}
+.muted{color:#97a6ba;font-size:13px}
+</style>
+</head>
+<body>
+<header>Fantaproff</header>
+<div class="topinfo">
+  <div>Lega corrente: <strong id="currentLeagueName">Nessuna</strong></div>
+</div>
+
+<nav>
+<button onclick="showSection('dashboard')">Dashboard</button>
+<button onclick="showSection('lega')">Crea / Unisciti</button>
+<button onclick="showSection('squadra')">Squadra</button>
+<button onclick="showSection('admin')">Admin</button>
+</nav>
+
+<main>
+<section id="dashboard" class="card">
+  <h3>Dashboard</h3>
+  <div id="classifica">Nessuna squadra ancora.</div>
+</section>
+
+<section id="lega" class="card" style="display:none">
+  <h3>Crea una nuova lega</h3>
+  <input id="nomeLega" placeholder="Nome lega">
+  <input id="passwordAdmin" type="password" placeholder="Password admin">
+  <button class="btn" onclick="creaLega()">Crea Lega</button>
+
+  <hr style="margin:14px 0;border-color:#1e2937">
+
+  <h3>Unisciti a una lega</h3>
+  <input id="joinInput" placeholder="Nome o ID lega">
+  <button class="btn secondary" onclick="uniscitiLega()">Unisciti</button>
+</section>
+
+<section id="squadra" class="card" style="display:none">
+  <h3>Crea la tua Squadra dal Mercato</h3>
+  <input id="nomeSquadra" placeholder="Nome squadra">
+  <div id="mercatoProfSelect"></div>
+  <div id="anteprimaSquadra" class="muted">Seleziona 2 prof per vedere l'anteprima e il costo totale</div>
+  <button class="btn" onclick="creaSquadraMercato()">Crea Squadra</button>
+
+  <hr style="margin:14px 0;border-color:#1e2937">
+
+  <h3>Formazione Mensile</h3>
+  <label>Mese:</label>
+  <input type="month" id="mesePunti" onchange="renderFormazioneMensile()">
+  <div id="formazioneSquadra"></div>
+  <button class="btn" onclick="salvaFormazioneMensile()">Salva Formazione</button>
+  <div id="sfidaRisultati" class="muted"></div>
+</section>
+
+<section id="admin" class="card" style="display:none">
+<h3>Area Admin</h3>
+<div id="adminLogin">
+  <input id="adminPassInput" type="password" placeholder="Password admin">
+  <button class="btn" onclick="loginAdmin()">Entra</button>
+</div>
+<div id="adminPanel" style="display:none">
+
+<div class="card">
+  <h3>Gestione Squadre (approvazione)</h3>
+  <div id="pendingSquads">Nessuna squadra</div>
+</div>
+
+<div class="card">
+  <h3>Professori per il Mercato</h3>
+  <input id="nomeNuovoProf" placeholder="Nome prof">
+  <input id="prezzoProf" type="number" placeholder="Prezzo">
+  <button class="btn" onclick="aggiungiProf()">Aggiungi Prof</button>
+  <div id="listaProf" class="muted">Nessun prof aggiunto</div>
+</div>
+
+<div class="card">
+  <h3>Mercato</h3>
+  <button class="btn secondary" onclick="toggleMercato()">Attiva/Disattiva Mercato</button>
+  <div id="mercatoStatus" class="muted">Mercato chiuso</div>
+</div>
+
+<div class="card">
+  <h3>Gestione Punti Squadre per Mese</h3>
+  <label>Mese:</label>
+  <input type="month" id="mesePuntiAdmin" onchange="renderPuntiSquadre()">
+  <div id="gestionePuntiMese">Nessuna squadra disponibile</div>
+</div>
+
+<div class="card">
+  <h3>Elimina Lega</h3>
+  <button class="btn secondary" onclick="eliminaLega()">Elimina Lega Corrente</button>
+</div>
+
+</div>
+</section>
+</main>
+
+<script>
+/* --- Gestione sezioni --- */
+function showSection(id){
+  document.querySelectorAll('main section').forEach(s=>s.style.display='none');
+  document.getElementById(id).style.display='block';
+  updateHeader();
+  if(id==='dashboard') renderClassifica();
+  if(id==='admin' && document.getElementById('adminPanel').style.display==='block'){
+    renderPendingSquads(); renderProfessori(); renderMercatoStatus(); renderPuntiSquadre();
+  }
+  if(id==='squadra') {
+    renderProfMercato();
+    renderFormazioneMensile();
+  }
+}
+
+function updateHeader(){
+  const curId=localStorage.getItem('legaCorrente');
+  if(!curId){document.getElementById('currentLeagueName').textContent='Nessuna';return;}
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(L) document.getElementById('currentLeagueName').textContent=L.nome;
+}
+
+/* --- Gestione Leghe --- */
+function creaLega(){
+  const nome=document.getElementById('nomeLega').value.trim();
+  const pass=document.getElementById('passwordAdmin').value;
+  if(!nome||!pass){alert('Inserisci nome e password');return;}
+  const id='lega_'+Date.now();
+  const lega={id,nome,pass,squadre:[],pending:[],professori:[],mercato:false};
+  localStorage.setItem('lega_'+id,JSON.stringify(lega));
+  localStorage.setItem('legaCorrente',id);
+  alert('Lega creata!');
+  updateHeader();
+}
+
+function uniscitiLega(){
+  const q=document.getElementById('joinInput').value.trim();
+  const keys=Object.keys(localStorage).filter(k=>k.startsWith('lega_'));
+  let found=null;
+  keys.forEach(k=>{
+    const L=JSON.parse(localStorage.getItem(k));
+    if(L.nome===q||L.id===q) found=L;
+  });
+  if(found){localStorage.setItem('legaCorrente',found.id);alert('Unito a '+found.nome);updateHeader();}
+  else alert('Lega non trovata');
+}
+
+/* --- Admin Login --- */
+function loginAdmin(){
+  const pass=document.getElementById('adminPassInput').value;
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(L && L.pass===pass){
+    document.getElementById('adminLogin').style.display='none';
+    document.getElementById('adminPanel').style.display='block';
+    renderPendingSquads(); renderProfessori(); renderMercatoStatus(); renderPuntiSquadre();
+  } else alert('Password errata');
+}
+
+/* --- Gestione Squadre pending --- */
+function renderPendingSquads(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const cont=document.getElementById('pendingSquads');
+  if(!L.pending || L.pending.length===0){cont.innerHTML='Nessuna squadra in attesa'; return;}
+  cont.innerHTML='';
+  L.pending.forEach((sq,i)=>{
+    const div=document.createElement('div');
+    div.innerHTML=`<b>${sq.nome}</b> (${sq.prof.join(', ')})
+    <button onclick="approvaSquadra(${i})">Approva</button>
+    <button onclick="rifiutaSquadra(${i})">Rifiuta</button>`;
+    cont.appendChild(div);
+  });
+}
+
+function approvaSquadra(i){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const sq=L.pending.splice(i,1)[0];
+  if(!sq.puntiMese) sq.puntiMese={};
+  L.squadre.push(sq);
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  renderPendingSquads();
+}
+
+function rifiutaSquadra(i){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  L.pending.splice(i,1);
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  renderPendingSquads();
+}
+
+/* --- Professori --- */
+function aggiungiProf(){
+  const nome=document.getElementById('nomeNuovoProf').value.trim();
+  const prezzo=parseInt(document.getElementById('prezzoProf').value);
+  const curId=localStorage.getItem('legaCorrente');
+  if(!nome||isNaN(prezzo)){alert('Nome e prezzo validi'); return;}
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(!L.professori)L.professori=[];
+  L.professori.push({nome, prezzo});
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  renderProfessori();
+  document.getElementById('nomeNuovoProf').value=''; 
+  document.getElementById('prezzoProf').value='';
+}
+
+function renderProfessori(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const cont=document.getElementById('listaProf');
+  if(!L.professori || L.professori.length===0){cont.innerHTML='Nessun prof aggiunto';return;}
+  cont.innerHTML='<ul>'+L.professori.map(p=>`<li>${p.nome} - ${p.prezzo} crediti</li>`).join('')+'</ul>';
+}
+
+/* --- Mercato --- */
+function toggleMercato(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(!L.professori || L.professori.length<2){alert('Aggiungi almeno 2 prof prima di aprire il mercato'); return;}
+  L.mercato=!L.mercato;
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  renderMercatoStatus();
+}
+
+function renderMercatoStatus(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  document.getElementById('mercatoStatus').textContent=L.mercato?"Mercato aperto":"Mercato chiuso";
+}
+
+/* --- Creazione Squadra Mercato --- */
+function renderProfMercato(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const container=document.getElementById('mercatoProfSelect');
+  const anteprima=document.getElementById('anteprimaSquadra');
+  anteprima.innerHTML='Seleziona 2 prof per vedere l\'anteprima e il costo totale';
+  if(!L.professori || L.professori.length===0){container.innerHTML='Nessun prof disponibile'; return;}
+  container.innerHTML='';
+  L.professori.forEach((p,i)=>{
+    const sel=document.createElement('div');
+    sel.innerHTML=`<input type="checkbox" value="${i}" onchange="aggiornaAnteprima()"> ${p.nome} - ${p.prezzo} crediti`;
+    container.appendChild(sel);
+  });
+}
+
+function aggiornaAnteprima(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const checked=[...document.querySelectorAll('#mercatoProfSelect input:checked')].map(c=>parseInt(c.value));
+  const anteprima=document.getElementById('anteprimaSquadra');
+  if(checked.length===0){anteprima.textContent='Seleziona 2 prof per vedere l\'anteprima e il costo totale'; return;}
+  let testo='Prof selezionati: ';
+  let costo=0;
+  checked.forEach(i=>{testo+=L.professori[i].nome+', '; costo+=L.professori[i].prezzo;});
+  anteprima.textContent=testo.slice(0,-2)+' | Costo totale: '+costo+' crediti';
+}
+
+function creaSquadraMercato(){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(!L.mercato){alert('Il mercato non è attivo'); return;}
+  const nome=document.getElementById('nomeSquadra').value.trim();
+  const checked=[...document.querySelectorAll('#mercatoProfSelect input:checked')].map(c=>parseInt(c.value));
+  if(!nome || checked.length!==2){alert('Inserisci nome squadra e seleziona 2 prof'); return;}
+  const prof=checked.map(i=>L.professori[i].nome);
+  const squadra={nome,prof,puntiMese:{}};
+  L.pending.push(squadra);
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  alert('Squadra inviata in attesa di approvazione!');
+}
+
+/* --- Punti per mese --- */
+function renderPuntiSquadre(){
+  const curId=localStorage.getItem('legaCorrente');
+  if(!curId) return;
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const mese=document.getElementById('mesePuntiAdmin').value;
+  const cont=document.getElementById('gestionePuntiMese');
+  if(!L.squadre || L.squadre.length===0){cont.innerHTML='Nessuna squadra disponibile'; return;}
+  cont.innerHTML='';
+  L.squadre.forEach((sq,i)=>{
+    const puntiCorrenti = mese ? (sq.puntiMese[mese] || 0) : Object.values(sq.puntiMese||{}).reduce((a,b)=>a+b,0);
+    const div=document.createElement('div');
+    div.innerHTML=`<b>${sq.nome}</b>: <input type="number" id="input_punti_${i}" placeholder="Nuovi punti">
+      <button onclick="modificaPuntiMese(${i})">Modifica</button> - Punti attuali: ${puntiCorrenti}`;
+    cont.appendChild(div);
+  });
+}
+
+function modificaPuntiMese(i){
+  const curId=localStorage.getItem('legaCorrente');
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  const mese=document.getElementById('mesePuntiAdmin').value;
+  if(!mese){alert('Seleziona un mese'); return;}
+  const val=parseInt(document.getElementById('input_punti_'+i).value);
+  if(isNaN(val)){alert('Inserisci numero valido'); return;}
+  if(!L.squadre[i].puntiMese)L.squadre[i].puntiMese={};
+  L.squadre[i].puntiMese[mese]=val;
+  localStorage.setItem('lega_'+curId,JSON.stringify(L));
+  renderPuntiSquadre();
+}
+
+/* --- Formazione Mensile --- */
+function renderFormazioneMensile(){
+  const curId = localStorage.getItem('legaCorrente');
+  if(!curId) return;
+  const L = JSON.parse(localStorage.getItem('lega_'+curId));
+  const cont = document.getElementById('formazioneSquadra');
+  cont.innerHTML='';
+  if(!L.squadre || L.squadre.length===0){cont.innerHTML='Nessuna squadra disponibile'; return;}
+  
+  const mese = document.getElementById('mesePunti').value;
+  if(!mese){cont.innerHTML='Seleziona un mese'; return;}
+
+  L.squadre.forEach((sq,i)=>{
+    const div = document.createElement('div');
+    div.innerHTML=`<b>${sq.nome}</b>: 
+      <select id="formazione_${i}">
+      ${sq.prof.map(p=>`<option value="${p}">${p}</option>`).join('')}
+      </select>`;
+    cont.appendChild(div);
+  });
+}
+
+function salvaFormazioneMensile(){
+  const curId = localStorage.getItem('legaCorrente');
+  const L = JSON.parse(localStorage.getItem('lega_'+curId));
+  const mese = document.getElementById('mesePunti').value;
+  if(!mese){alert('Seleziona un mese'); return;}
+  
+  const formazioni = [];
+  L.squadre.forEach((sq,i)=>{
+    const selezionato = document.getElementById('formazione_'+i).value;
+    formazioni.push({squadra: sq.nome, prof: selezionato});
+  });
+
+  let risultati = '';
+  for(let i=0;i<formazioni.length;i++){
+    for(let j=i+1;j<formazioni.length;j++){
+      const prof1 = formazioni[i].prof;
+      const prof2 = formazioni[j].prof;
+      const sq1 = L.squadre.find(s=>s.nome===formazioni[i].squadra);
+      const sq2 = L.squadre.find(s=>s.nome===formazioni[j].squadra);
+      const punti1 = sq1.puntiMese[mese] || 0;
+      const punti2 = sq2.puntiMese[mese] || 0;
+      const vincitore = punti1 >= punti2 ? formazioni[i].squadra : formazioni[j].squadra;
+      risultati += `${formazioni[i].squadra} (${prof1}) vs ${formazioni[j].squadra} (${prof2}) => Vincitore: ${vincitore}<br>`;
+    }
+  }
+  document.getElementById('sfidaRisultati').innerHTML = risultati;
+}
+
+/* --- Dashboard classifica --- */
+function renderClassifica(){
+  const curId=localStorage.getItem('legaCorrente');
+  if(!curId){document.getElementById('classifica').innerHTML='Nessuna lega'; return;}
+  const L=JSON.parse(localStorage.getItem('lega_'+curId));
+  if(!L || L.squadre.length===0){document.getElementById('classifica').innerHTML='Nessuna squadra'; return;}
+  const ord=L.squadre.map(sq=>{
+    const totale = Object.values(sq.puntiMese||{}).reduce((a,b)=>a+b,0);
+    return {...sq,puntiTotale:totale};
+  }).sort((a,b)=>b.puntiTotale-a.puntiTotale);
+  
+  let html='<h4>Classifica Totale</h4><ol>';
+  ord.forEach(sq=>{
+    html+=`<li>${sq.nome} - ${sq.puntiTotale} punti</li>`;
+  });
+  html+='</ol>';
+  document.getElementById('classifica').innerHTML=html;
+}
+
+/* --- Elimina Lega --- */
+function eliminaLega(){
+  const curId = localStorage.getItem('legaCorrente');
+  if(!curId){alert('Nessuna lega selezionata'); return;}
+  if(confirm('Sei sicuro di voler eliminare la lega "' + document.getElementById('currentLeagueName').textContent + '"? Tutti i dati saranno persi.')){
+    localStorage.removeItem(curId);
+    localStorage.removeItem('legaCorrente');
+    alert('Lega eliminata');
+    document.getElementById('adminPanel').style.display='none';
+    document.getElementById('adminLogin').style.display='block';
+    updateHeader();
+    showSection('dashboard');
+  }
+}
+
+showSection('dashboard');
+</script>
+</body>
+</html>
